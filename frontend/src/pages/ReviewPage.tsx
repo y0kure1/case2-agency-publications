@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, Material, PUBLICATION_LABELS } from "../api";
-import { PostPreview } from "../components/PostPreview";
+import { VkWallPreview } from "../components/VkWallPreview";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatDateTime } from "../format";
 
@@ -36,8 +36,21 @@ export function ReviewPage() {
 function ReviewEditor({ material }: { material: Material }) {
   const navigate = useNavigate();
   const version = material.latest_version!;
+  const title = version.selected_title ?? material.title;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function copyPost() {
+    setCopied(false);
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(`${title}\n\n${version.text}`);
+      setCopied(true);
+    } catch {
+      setError("Не удалось скопировать пост. Выделите заголовок и текст в предпросмотре и скопируйте вручную.");
+    }
+  }
 
   async function publish() {
     setBusy(true);
@@ -73,7 +86,13 @@ function ReviewEditor({ material }: { material: Material }) {
 
       <section className="panel top-gap">
         <h2>Предпросмотр публикации</h2>
-        <PostPreview material={material} title={version.selected_title ?? ""} text={version.text} />
+        <VkWallPreview material={material} title={title} text={version.text} />
+        {published && (
+          <div className="actions top-gap">
+            <button type="button" onClick={copyPost}>Скопировать содержимое</button>
+            <span className="hint" role="status">{copied && "Заголовок и текст скопированы"}</span>
+          </div>
+        )}
       </section>
 
       {published ? (

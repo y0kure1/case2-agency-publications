@@ -10,11 +10,12 @@ from sqlalchemy.orm import Session
 from . import services
 from .checks import find_pii
 from .classify import suggest_publication_type
-from .facts import extract_facts, is_verbatim
+from .facts import extract_facts, fact_cards
 from .ml import MlClient, MlError
 from .models import Material
 from .schemas import (
-    FactCandidate,
+    FACT_LIMIT,
+    ExtractedFact,
     FactsExtractIn,
     FactsExtractOut,
     ManualVersionIn,
@@ -67,7 +68,9 @@ def _suggest_type(ml: MlClient, text: str) -> tuple[PublicationType, str]:
         return suggest_publication_type(text), "rules"
 
 
-def _extract_candidates(ml: MlClient, text: str, publication_type: PublicationType) -> tuple[list[str], str]:
+def _extract_candidates(
+    ml: MlClient, text: str, publication_type: PublicationType,
+) -> tuple[list[str] | list[ExtractedFact], str]:
     try:
         facts = ml.extract_facts(text, publication_type)
     except MlError:
@@ -87,8 +90,16 @@ def extract(payload: FactsExtractIn, ml: Ml) -> FactsExtractOut:
         )
     publication_type, type_source = _suggest_type(ml, payload.text)
     facts, source = _extract_candidates(ml, payload.text, publication_type)
+    candidates = {}
+    for fact in facts:
+        entry = ExtractedFact(text=fact) if isinstance(fact, str) else fact
+        for candidate in fact_cards(entry, payload.text, keep_all=len(facts) == 1):
+            key = " ".join(candidate.text.casefold().rstrip(".").split())
+            previous = candidates.get(key)
+            if previous is None or len(candidate.fields) > len(previous.fields):
+                candidates[key] = candidate
     return FactsExtractOut(
-        facts=[FactCandidate(text=fact, verbatim=is_verbatim(fact, payload.text)) for fact in facts],
+        facts=list(candidates.values())[:FACT_LIMIT],
         source=source,
         publication_type=publication_type,
         type_source=type_source,

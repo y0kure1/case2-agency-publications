@@ -59,6 +59,7 @@ def generate(client, material_id, corrections=()):
         "source_text": source["source_text"],
         "prompt_comment": source["prompt_comment"],
         "facts": source["facts"],
+        "fact_fields": source["fact_fields"],
         "corrections": [*previous, *corrections],
     }
     response = client.post(f"{path(material_id)}/regenerate", json=body, headers=headers_for(client, material_id))
@@ -250,18 +251,38 @@ def test_preparation_can_be_edited_and_converted_in_place(client):
     material_id = draft["id"]
     headers = headers_for(client, material_id)
     facts = draft["preparation"]["facts"][:1]
+    fields = [{"what": "Совещание"}]
     updated = client.put(f"{path(material_id)}/preparation", headers=headers, json={
         "publication_type": "official_info", "source_text": SOURCE_TEXT, "prompt_comment": "Коротко", "facts": facts,
+        "fact_fields": fields,
     }).json()
     assert updated["id"] == material_id
     assert updated["preparation"]["facts"] == facts
+    assert updated["preparation"]["fact_fields"] == fields
     assert updated["latest_version"]["id"] == int(headers["X-Version-Id"])
 
     result = generate(client, material_id)
     assert result["preparation"] is None
     assert result["input"]["publication_type"] == "official_info"
     assert result["input"]["prompt_comment"] == "Коротко"
+    assert result["input"]["fact_fields"] == fields
     assert len(client.get("/api/materials").json()) == 1
+
+
+def test_saved_whole_source_fact_is_split_on_preparation_and_editor_pages(client):
+    text = (
+        "12 марта 2026 года в Красноярске прошёл семинар. "
+        "Следующая встреча состоится 9 апреля 2026 года в Ачинске."
+    )
+    data = {"publication_type": "people_events", "source_text": text, "facts": [text]}
+    draft = client.post("/api/preparations", json=data).json()
+    url = path(draft["id"])
+    expected = [{"dates": "12 марта 2026 года"}, {"dates": "9 апреля 2026 года"}]
+    assert client.get(url).json()["preparation"]["fact_fields"] == expected
+
+    generated = client.post(f"{url}/regenerate", json=data, headers=headers_for(client, draft["id"]))
+    generated.raise_for_status()
+    assert client.get(url).json()["input"]["fact_fields"] == expected
 
 
 def test_stale_editor_cannot_save_over_new_version(client):

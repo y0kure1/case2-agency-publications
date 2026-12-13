@@ -1333,6 +1333,96 @@ a.cta:hover {
   overflow-wrap: anywhere;
 }
 
+.facts-grid > .facts-panel:first-child {
+  position: static;
+}
+
+.facts-grid {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.fact-cards {
+  display: grid;
+  gap: 12px;
+}
+
+.fact-card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+}
+
+.fact-card h3 { margin: 0 0 8px; }
+.fact-card dl { display: grid; gap: 6px; margin: 0; }
+.fact-card dl > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 3fr);
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.fact-card dt { color: var(--muted); font-weight: 600; }
+.fact-card dd { margin: 0; white-space: pre-wrap; }
+.fact-original { margin-top: 12px; }
+.fact-original strong { color: var(--muted); font-size: 14px; }
+
+.vk-wall {
+  overflow: hidden;
+  border: 1px solid #dce1e6;
+  border-radius: var(--radius);
+  background: #edeef0;
+  color: #17191c;
+}
+
+.vk-wall-header, .vk-wall-tabs, .vk-post-author, .vk-post-reactions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+
+.vk-wall-header, .vk-wall-feed, .vk-wall-info > div { background: #fff; }
+.vk-mark {
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #07f;
+  color: #fff;
+  font-weight: 700;
+}
+
+.vk-search {
+  width: min(220px, 30%);
+  padding: 2px 12px;
+  border-radius: 8px;
+  background: #f0f2f5;
+  color: #626d7a;
+  font-size: 13px;
+}
+
+.vk-wall-layout {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(0, 4fr) minmax(190px, 2fr);
+}
+
+.vk-wall-menu, .vk-wall-info { padding: 16px; font-size: 13px; }
+.vk-wall-menu, .vk-wall-tabs, .vk-post-reactions { color: #626d7a; }
+.vk-wall-info > div { padding: 12px; border-radius: 10px; margin-bottom: 10px; }
+.vk-wall-info p { margin: 6px 0 0; }
+.vk-wall-tabs { font-size: 14px; border-bottom: 1px solid #edeef0; }
+.vk-wall-tabs strong { color: #17191c; }
+.vk-post-author { font-size: 14px; }
+.vk-post-author img { border-radius: 50%; flex-shrink: 0; }
+.vk-wall-post .post-preview { max-width: none; border: 0; border-radius: 0; box-shadow: none; }
+.vk-post-reactions svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+
+@media (max-width: 760px) {
+  .vk-wall-layout { grid-template-columns: minmax(0, 1fr); }
+  .vk-wall-menu, .vk-wall-info { display: none; }
+}
+
 /* Индикатор генерации */
 
 .spinner {

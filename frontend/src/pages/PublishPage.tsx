@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, isReadyToPublish, Material } from "../api";
-import { PostPreview } from "../components/PostPreview";
+import { VkWallPreview } from "../components/VkWallPreview";
 import { StatusBadge } from "../components/StatusBadge";
 import { WorkflowSteps } from "../components/WorkflowSteps";
 import { toInputValue } from "../format";
@@ -75,7 +75,7 @@ function PublishEditor({ initial }: { initial: Material }) {
       <div className="page-header">
         <div>
           <h1>{material.title}</h1>
-          <p className="subtitle">Так публикация будет выглядеть во «ВКонтакте». Проверьте текст перед добавлением.</p>
+          <p className="subtitle">Проверьте, как текст и фото выглядят в макете стены ВКонтакте.</p>
         </div>
         <StatusBadge status={material.status} />
       </div>
@@ -93,7 +93,7 @@ function PublishEditor({ initial }: { initial: Material }) {
 
       <section className="panel">
         <h2>Предпросмотр</h2>
-        <PostPreview material={material} title={version.selected_title ?? ""} text={version.text} />
+        <VkWallPreview material={material} title={version.selected_title ?? material.title} text={version.text} />
       </section>
 
       <section className="panel stack top-gap">

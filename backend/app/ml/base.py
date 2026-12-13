@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from ..checks import FactCheck
-from ..schemas import MaterialInput, PublicationType
+from ..schemas import ExtractedFact, MaterialInput, PublicationType
 
 
 class MlError(Exception):
@@ -22,7 +22,7 @@ class MlClient(Protocol):
 
     def classify(self, text: str) -> PublicationType: ...
 
-    def extract_facts(self, text: str, publication_type: PublicationType) -> list[str]: ...
+    def extract_facts(self, text: str, publication_type: PublicationType) -> list[str] | list[ExtractedFact]: ...
 
     def generate(self, data: MaterialInput, feedback: list[str]) -> MlResult: ...
 

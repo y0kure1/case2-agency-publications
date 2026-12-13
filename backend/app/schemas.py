@@ -26,6 +26,7 @@ class SourceFields(BaseModel):
     publication_type: PublicationType
     source_text: str = Field(default="", max_length=SOURCE_LIMIT)
     prompt_comment: str = Field(default="", max_length=COMMENT_LIMIT)
+    fact_fields: list[dict[str, str]] = Field(default_factory=list, max_length=FACT_LIMIT)
 
     @field_validator("source_text", "prompt_comment")
     @classmethod
@@ -67,8 +68,12 @@ class FactsExtractIn(BaseModel):
     text: str = Field(min_length=10, max_length=SOURCE_LIMIT)
 
 
-class FactCandidate(BaseModel):
+class ExtractedFact(BaseModel):
     text: str
+    fields: dict[str, str] = Field(default_factory=dict)
+
+
+class FactCandidate(ExtractedFact):
     verbatim: bool
 
 

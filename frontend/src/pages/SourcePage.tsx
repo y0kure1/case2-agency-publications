@@ -43,6 +43,7 @@ export function SourcePage() {
         source_text: trimmed,
         prompt_comment: "",
         facts: extraction.facts.map((fact) => fact.text),
+        fact_fields: extraction.facts.map((fact) => fact.fields ?? {}),
       });
       allowNavigation();
       navigate(`/materials/${material.id}/facts`);

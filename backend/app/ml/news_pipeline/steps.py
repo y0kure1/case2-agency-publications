@@ -373,6 +373,11 @@ def _contains_value(norm_text, compact_text, norm_value):
     (устойчиво к падежным окончаниям «ноябрь/ноября»). Для чисто текстовых значений
     используется нестрогое совпадение по словам с допуском на склонение.
     """
+    if re.fullmatch(r"\d+(?:[.,]\d+)?", norm_value):
+        return _normalize_digit(norm_value) in {
+            _normalize_digit(digit) for digit in re.findall(r"\d+(?:[.,]\d+)?", norm_text)
+        }
+
     for variant in _value_variants(norm_value):
         if variant and (variant in norm_text or variant in compact_text):
             return True

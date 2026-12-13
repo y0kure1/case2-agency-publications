@@ -1,4 +1,9 @@
-from app.facts import extract_facts
+from app.facts import comparison_fields, extract_facts
+
+
+def test_comparison_fields_separate_full_date_from_counts_written_in_digits_and_words():
+    text = "20 октября 2026 года состоялась аттестация. 11 сотрудников прошли её, двое рекомендованы в кадровый резерв."
+    assert comparison_fields(text) == {"dates": "20 октября 2026 года", "quantities": "11\nдвое"}
 
 SOURCE = """Исходная информация:
 

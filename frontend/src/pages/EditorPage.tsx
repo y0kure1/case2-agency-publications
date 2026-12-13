@@ -7,7 +7,6 @@ import {
   isReadyToPublish,
   Material,
   PUBLICATION_LABELS,
-  STATUS_LABELS,
 } from "../api";
 import { CorrectionDialog } from "../components/CorrectionDialog";
 import { DocumentEditor } from "../components/DocumentEditor";
@@ -133,11 +132,6 @@ function PublicationEditor({ initial }: { initial: Material }) {
       <WorkflowSteps current={3} />
 
       {locked && <p className="alert alert-success">Новость опубликована. Редактирование закрыто, текст доступен для чтения.</p>}
-      {material.status === "needs_revision" && (
-        <p className="alert alert-warning">
-          {STATUS_LABELS.needs_revision}: фактчек не пройден. Исправьте текст вручную или перегенерируйте публикацию.
-        </p>
-      )}
       {regenerating && (
         <div className="progress-banner" role="status">
           <span className="spinner" aria-hidden="true" />
@@ -175,13 +169,20 @@ function PublicationEditor({ initial }: { initial: Material }) {
             </>
           )}
 
-          <button type="button" className={`secondary ${regenerating ? "is-loading" : ""}`} onClick={() => setDialogOpen(true)} disabled={busy || locked}>
-            {regenerating ? <><span className="spinner" aria-hidden="true" />Перегенерируем…</> : "Перегенерировать"}
-          </button>
+          {!locked && material.input && (
+            <div className="actions">
+              <button type="button" className="secondary" onClick={() => navigate(`/materials/${material.id}/facts`)} disabled={busy}>
+                Изменить факты
+              </button>
+              <button type="button" className={`secondary ${regenerating ? "is-loading" : ""}`} onClick={() => setDialogOpen(true)} disabled={busy}>
+                {regenerating ? <><span className="spinner" aria-hidden="true" />Перегенерируем текст…</> : "Перегенерировать текст"}
+              </button>
+            </div>
+          )}
         </aside>
 
         <div className="panel">
-          <FactCheckStatus check={check} ready={ready} personalData={hasPersonalData(version)} />
+          <FactCheckStatus check={check} personalData={hasPersonalData(version)} />
 
           <h2>Заголовок</h2>
           <div className="variants">
@@ -244,14 +245,13 @@ function PublicationEditor({ initial }: { initial: Material }) {
   );
 }
 
-function FactCheckStatus({ check, ready, personalData }: {
+function FactCheckStatus({ check, personalData }: {
   check: FactCheck | null;
-  ready: boolean;
   personalData: boolean;
 }) {
   if (!check) return null;
   if (check.passed && !personalData) {
-    return <p className="alert alert-success">Фактчек пройден: числа и даты совпадают с исходным текстом.</p>;
+    return <p className="alert alert-success">Фактчек пройден.</p>;
   }
   return (
     <div className="alert alert-error" role="alert">
@@ -262,7 +262,7 @@ function FactCheckStatus({ check, ready, personalData }: {
           {check.issues.map((issue, index) => <li key={`${issue}-${index}`}>{issue}</li>)}
         </ul>
       )}
-      <div>Автоматических попыток доработки: {check.attempts}. {ready ? "" : "Публикацию пока нельзя добавить."}</div>
+      <div>Исправьте замечания и сохраните новую версию или нажмите «Перегенерировать текст».</div>
     </div>
   );
 }

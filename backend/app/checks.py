@@ -2,6 +2,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
+from .facts import TIME_RE
+
 PII_PATTERNS: dict[str, re.Pattern[str]] = {
     "телефон": re.compile(r"(?<!\d)(?:\+7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)"),
     "email": re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
@@ -33,12 +35,18 @@ def find_pii(texts: list[str]) -> list[str]:
 
 
 def rules_fact_check(facts: list[str], source: str, texts: list[str], checker: str = "rules") -> FactCheck:
-    """Резервная проверка: каждое число и дата из публикации должны встречаться в фактах или исходном тексте."""
-    allowed = set(NUMBER_RE.findall("\n".join([*facts, source])))
+    """Проверяет числа, даты и указанное в публикации время по источникам."""
+    reference = "\n".join([*facts, source])
+    publication = "\n".join(texts)
+    allowed = set(NUMBER_RE.findall(TIME_RE.sub(" ", reference)))
     issues = []
-    for number in dict.fromkeys(NUMBER_RE.findall("\n".join(texts))):
+    for number in dict.fromkeys(NUMBER_RE.findall(TIME_RE.sub(" ", publication))):
         if number not in allowed:
             issues.append(f"Число или дата «{number}» не найдены в фактах и исходном тексте")
+    allowed_times = {time.zfill(5) for time in TIME_RE.findall(reference)}
+    for time in dict.fromkeys(time.zfill(5) for time in TIME_RE.findall(publication)):
+        if time not in allowed_times:
+            issues.append(f"Время «{time}» не найдено в фактах и исходном тексте")
     return FactCheck(passed=not issues, issues=issues, checker=checker)
 
 

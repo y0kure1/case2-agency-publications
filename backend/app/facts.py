@@ -1,5 +1,7 @@
 import re
 
+from .schemas import FACT_LIMIT, ExtractedFact, FactCandidate
+
 MAX_FACTS = 8
 MIN_FACTS = 3
 MIN_SCORE = 2
@@ -10,7 +12,7 @@ HEADING_MAX_LENGTH = 160
 INSTRUCTION_STARTS = ("необходимо", "нужно", "требуется", "подготов", "просим", "прошу", "следует", "рекомендуется")
 
 ABBREVIATIONS = ("г.", "ул.", "д.", "им.", "т.е.", "т.д.", "т.п.", "см.", "стр.", "ред.", "пр.", "гг.")
-SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+(?=[А-ЯЁA-Z«\"])")
+SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+(?=[А-ЯЁA-Z\d«\"])")
 TERMINAL_RE = re.compile(r"[.!?…»\"')]$")
 WORD_RE = re.compile(r"[А-ЯЁа-яёA-Za-z0-9]+")
 NUMBER_RE = re.compile(r"\d")
@@ -19,6 +21,18 @@ DATE_RE = re.compile(
     rf"\b\d{{1,2}}\s+(?:{MONTHS})|\b(?:{MONTHS})\w*|\d{{1,2}}\.\d{{1,2}}\.\d{{2,4}}|\b(?:19|20)\d{{2}}\b",
     re.IGNORECASE,
 )
+FULL_DATE_RE = re.compile(
+    rf"\b(?:\d{{1,2}}\s+(?:{MONTHS})[а-яё]*(?:\s+\d{{4}}(?:\s+года\b)?)?"
+    r"|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2})\b",
+    re.IGNORECASE,
+)
+QUANTITY_RE = re.compile(
+    r"\b(?:\d+(?:[ \u00a0\u202f]\d{3}(?!\d))*(?:[.,]\d+)?(?:[ \u00a0]*(?:%|тысяч[аи]?|миллион(?:а|ов)?))?"
+    r"|один|одна|два|две|двое|три|трое|четыре|четверо|пять|пятеро|шесть|семь|восемь|девять|десять|одиннадцать)(?!\w)",
+    re.IGNORECASE,
+)
+TIME_RE = re.compile(r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b")
+RESULT_BOUNDARY_RE = re.compile(r";\s+|,\s+(?:а|и)\s+", re.IGNORECASE)
 KEYWORDS = (
     "мероприят", "обучен", "семинар", "конференц", "совещан", "конкурс", "проект", "провед",
     "состоял", "прош", "приняли", "участи", "награжд", "подписан", "утвержд", "запущ", "открыт",
@@ -90,6 +104,72 @@ def is_verbatim(fact: str, source: str) -> bool:
     """Проверяет, что факт есть в исходном тексте дословно (с точностью до пробелов и регистра)."""
     normalized = _normalize_spaces(fact)
     return bool(normalized) and normalized in _normalize_spaces(source)
+
+
+def comparison_fields(text: str) -> dict[str, str]:
+    """Выделяет даты и количества из формулировки факта для ручной сверки."""
+    dates = list(dict.fromkeys(match.group() for match in FULL_DATE_RE.finditer(text)))
+    without_dates = FULL_DATE_RE.sub(" ", text)
+    times = list(dict.fromkeys(TIME_RE.findall(without_dates)))
+    quantities = list(dict.fromkeys(QUANTITY_RE.findall(TIME_RE.sub(" ", without_dates))))
+    return {key: "\n".join(values) for key, values in (
+        ("dates", dates), ("times", times), ("quantities", quantities),
+    ) if values}
+
+
+def fact_fragments(text: str) -> list[str]:
+    """Разделяет цитату с несколькими результатами, сохраняя их формулировки."""
+    fragments = []
+    # Keep the original wording, including lines that the rules-based scorer
+    # would normally treat as headings.
+    for sentence in SENTENCE_BOUNDARY_RE.split(text.strip()):
+        parts = RESULT_BOUNDARY_RE.split(sentence)
+        if len(parts) > 1 and all(comparison_fields(part).get("quantities") for part in parts):
+            fragments.extend(parts)
+        else:
+            fragments.append(sentence)
+    return [fragment.strip() for fragment in fragments if fragment.strip()]
+
+
+def fact_cards(entry: ExtractedFact, source_text: str, *, keep_all: bool = False) -> list[FactCandidate]:
+    fragments = fact_fragments(entry.text)
+    structured = comparison_fields("\n".join(
+        entry.fields.get(key, "") for key in ("when", "effective_from", "period", "count", "metrics", "exact_values")
+    ))
+    match_key = next((key for key in ("quantities", "dates", "times") if key in structured), None)
+    target = {_normalize_spaces(value) for value in structured.get(match_key, "").splitlines()}
+    comparisons = [comparison_fields(fragment) for fragment in fragments]
+    matches = [
+        index for index, fields in enumerate(comparisons)
+        if target and target.issubset(
+            _normalize_spaces(value) for value in fields.get(match_key, "").splitlines()
+        )
+    ]
+    matched = matches[0] if len(matches) == 1 else None
+    cards = []
+    for index, (fragment, fields) in enumerate(zip(fragments, comparisons)):
+        if not keep_all and matched is not None and index != matched:
+            continue
+        if len(fragments) == 1 or index == matched:
+            fields = {**fields, **structured, **entry.fields}
+        cards.append(FactCandidate(text=fragment, fields=fields, verbatim=is_verbatim(fragment, source_text)))
+    return cards
+
+
+def expand_saved_facts(snapshot: dict) -> dict:
+    """Read older snapshots with a whole source quotation stored as one fact."""
+    facts = snapshot.get("facts", [])
+    if len(facts) != 1:
+        return snapshot
+    text = facts[0]
+    source = snapshot.get("source_text", "")
+    if not is_verbatim(text, source):
+        return snapshot
+    fields = snapshot.get("fact_fields", [])
+    cards = fact_cards(ExtractedFact(text=text, fields=fields[0] if fields else {}), source, keep_all=True)
+    if not 2 <= len(cards) <= FACT_LIMIT:
+        return snapshot
+    return {**snapshot, "facts": [card.text for card in cards], "fact_fields": [card.fields for card in cards]}
 
 
 def extract_facts(text: str) -> list[str]:

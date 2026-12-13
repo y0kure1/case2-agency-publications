@@ -9,6 +9,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from .checks import FactCheck, check_output, find_pii, rules_fact_check
+from .facts import expand_saved_facts
 from .ml import MlClient, MlError, MlResult
 from .models import Material, MaterialVersion, now
 from .schemas import SOURCE_LIMIT, ManualVersionIn, MaterialInput, MaterialOut, Preparation, VersionOut
@@ -99,7 +100,8 @@ def _set_status(material: Material, version: MaterialVersion) -> None:
 def save_preparation(db: Session, data: Preparation, material: Material | None = None) -> Material:
     if not data.source_text:
         raise HTTPException(422, "Введите исходный текст")
-    ensure_no_pii([data.source_text, data.prompt_comment, *data.facts])
+    ensure_no_pii([data.source_text, data.prompt_comment, *data.facts,
+                   *(value for fields in data.fact_fields for value in fields.values())])
     snapshot = data.model_dump()
     if material is None:
         material = Material(publication_type=data.publication_type, title=_title_from(data.source_text), status="draft")
@@ -128,7 +130,8 @@ def generate(db: Session, ml: MlClient, material_id: int, expected: int, data: M
     ensure_editable(material)
     if not data.source_text:
         raise HTTPException(422, "Введите исходный текст")
-    ensure_no_pii([data.source_text, data.prompt_comment, *data.facts, *data.corrections])
+    ensure_no_pii([data.source_text, data.prompt_comment, *data.facts, *data.corrections,
+                   *(value for fields in data.fact_fields for value in fields.values())])
     db.rollback()  # Do not hold a read transaction during the model request.
     result, check, attempts = _generate_checked(ml, data)
     material = lock_version(db, material_id, expected)
@@ -158,7 +161,7 @@ def save_manual_version(db: Session, ml: MlClient, material: Material, payload: 
     current = latest_version(material)
     if current.source == "preparation":
         raise HTTPException(409, "Сначала подготовьте проект публикации")
-    source = MaterialInput(**current.input_snapshot)
+    source = MaterialInput(**expand_saved_facts(current.input_snapshot))
     check = _judge(ml, source, [payload.selected_title], payload.text)
     version = MaterialVersion(
         number=current.number + 1,
@@ -291,6 +294,7 @@ def matches(material: Material, needle: str) -> bool:
 def to_material_out(material: Material) -> MaterialOut:
     current = latest_version(material)
     preparing = current is not None and current.source == "preparation"
+    snapshot = expand_saved_facts(current.input_snapshot) if current else {}
     return MaterialOut(
         id=material.id,
         title=material.title,
@@ -301,7 +305,7 @@ def to_material_out(material: Material) -> MaterialOut:
         publish_at=material.publish_at,
         published_at=material.published_at,
         photo_name=material.photo_name,
-        input=MaterialInput(**current.input_snapshot) if current and not preparing else None,
-        preparation=Preparation(**current.input_snapshot) if preparing else None,
+        input=MaterialInput(**snapshot) if current and not preparing else None,
+        preparation=Preparation(**snapshot) if preparing else None,
         latest_version=VersionOut.model_validate(current) if current else None,
     )

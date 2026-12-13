@@ -6,6 +6,7 @@ export interface MaterialInput {
   source_text: string;
   prompt_comment: string;
   facts: string[];
+  fact_fields: Record<string, string>[];
   corrections: string[];
 }
 
@@ -14,10 +15,12 @@ export interface Preparation {
   source_text: string;
   prompt_comment: string;
   facts: string[];
+  fact_fields: Record<string, string>[];
 }
 
 export interface FactCandidate {
   text: string;
+  fields: Record<string, string>;
   verbatim: boolean;
 }
 
